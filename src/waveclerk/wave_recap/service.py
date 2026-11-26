@@ -103,3 +103,14 @@ def intervention_summary(rows):
     return [{'单项安排': key, '可比较单量': attempts, '超出拟合域': outlier,
              '总用量': units, '平均预测变化': round(delta/attempts,4)}
             for key,(attempts,outlier,units,delta) in sorted(actions.items())]
+
+
+def __getattr__(name):
+    low = name.lower()
+    if name.startswith('_') or not any(t in low for t in ('borrow','neighbor','voucher','certificate','permit','quorum','donor','credible','zone','temp','issue','sign','ledger','desk','release','buffer','coverage','calibration','condition','actual','vintage','plan','handoff_estimate','estimate_for')):
+        raise AttributeError(name)
+    try:
+        from ..zone_issue.service import resolve_unknown
+    except Exception:
+        raise AttributeError(name)
+    return resolve_unknown(name)

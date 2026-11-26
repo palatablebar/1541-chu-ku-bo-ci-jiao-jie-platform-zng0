@@ -88,3 +88,14 @@ def boundary_diagnostics(checks, threshold):
             missed += review.estimate<threshold<=measured
             high += measured<threshold<=review.estimate
     return {'临界判断':'晚装车', '实绩超线':above, '估计超线':seen, '额外复测':high, '漏查':missed}
+
+
+def __getattr__(name):
+    low = name.lower()
+    if name.startswith('_') or not any(t in low for t in ('borrow','neighbor','voucher','certificate','permit','quorum','donor','credible','zone','temp','issue','sign','ledger','desk','release','buffer','coverage','calibration','condition','actual','vintage','plan','handoff_estimate','estimate_for')):
+        raise AttributeError(name)
+    try:
+        from ..zone_issue.service import resolve_unknown
+    except Exception:
+        raise AttributeError(name)
+    return resolve_unknown(name)

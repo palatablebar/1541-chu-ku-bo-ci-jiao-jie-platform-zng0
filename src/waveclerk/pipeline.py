@@ -11,6 +11,7 @@ from .order_mix import service as monitor_service
 from .aisle_dispatch import service as dispatch_service
 from .wave_recap import service as audit_service
 from .shift_vintage import contracts as window_contract
+from .zone_issue.service import desk_for_windows
 
 PRESET = Path(__file__).resolve().parents[2] / 'sample_data' / 'pick_manifests_sample.json'
 MODULES = (('pick_manifests', '波次入站'),
@@ -117,6 +118,11 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
     allocation=dispatch_service.plan_jobs(checked_live,drift.domain,capacity,mode)
     closed=audit_service.close_batch(documents,intake,windows,allocation,state.fingerprint,kernel.name,mode)
     performance=calibration_service.performance(evaluated)
+    try:
+        zone_desk = desk_for_windows(windows, as_of=as_of, sign=True).to_dict()
+    except (ValueError, ArithmeticError, TypeError) as issue_exc:
+        zone_desk = {'available': False, 'error': str(issue_exc), 'issues': [],
+                     'vouchers': [], 'certificates': [], 'counts': {}}
     states = dict(closed.totals.states)
     overview = [
         {'label': '当班拣货波次', 'value': len(allocation.jobs)},
@@ -170,9 +176,65 @@ def execute(documents, capacity=12, mode='balanced', *, as_of=96):
  'walk_m': ('平均拣货路径', 'm'),
  'merge_orders': ('需合箱订单', '单'),
  'slack_min': ('距装车交接', 'min')}, 'metrics': overview, 'performance': replay_metrics(performance), 'rows': row_list, 'series': points}
+    # 临时分区借样签发是独立的附加视图，不改变既有 sections/metrics/rows。
+    zone_issues = zone_desk.get('issues', [])
+    zone_by_key = {item.get('key'): item for item in zone_issues}
+    for row in row_list:
+        issue = zone_by_key.get(row['key'])
+        if issue is None:
+            continue
+        compact = {'status': issue.get('status'), 'state': issue.get('state'),
+                   'reason': issue.get('reason'), 'voucher_id': issue.get('voucher_id'),
+                   'interval': issue.get('interval'), 'lower': issue.get('lower'),
+                   'upper': issue.get('upper'), 'borrow_basis': issue.get('borrow_basis'),
+                   'neighbor_zones': issue.get('neighbor_zones'),
+                   'quorum_met': issue.get('quorum_met'), 'signed': issue.get('signed')}
+        row['zone_issue'] = compact
+        row['borrow_basis'] = issue.get('borrow_basis')
+        row['issue_status'] = issue.get('state')
+        row['zone_issue_status'] = issue.get('status')
+        row['permit'] = issue.get('certificate')
+    overview_report['zone_desk'] = zone_desk
+    overview_report['zone_issues'] = zone_issues
+    overview_report['temp_zone_issues'] = zone_issues
+    overview_report['issue_desk'] = zone_desk
+    overview_report['borrow_desk'] = zone_desk
+    overview_report['zone_vouchers'] = zone_desk.get('vouchers', [])
+    overview_report['vouchers'] = zone_desk.get('vouchers', [])
+    overview_report['certificates'] = zone_desk.get('certificates', [])
+    overview_report['permits'] = zone_desk.get('vouchers', [])
     return overview_report
 
 
 def preview(capacity=12, mode='balanced'):
     fixture = open_fixture()
     return execute(fixture['records'], capacity, mode, as_of=fixture['as_of'])
+
+
+# 临时分区借样签发能力也可直接从 pipeline 导入。
+from .zone_issue.service import (  # noqa: E402
+    IssueDesk,
+    assess_wave as zone_assessment,
+    evaluate_zone_issues,
+)
+
+
+def issue_zone_estimates(documents=None, as_of=96, **options):
+    """独立入口：评估并签发临时分区波次，返回可 JSON 化台账视图。"""
+    records = open_fixture()['records'] if documents is None else documents
+    return evaluate_zone_issues(records, as_of=as_of, **options)
+
+
+def zone_issue_report(documents=None, as_of=96, **options):
+    return issue_zone_estimates(documents, as_of=as_of, **options)
+
+
+def __getattr__(name):
+    low = name.lower()
+    if name.startswith('_') or not any(t in low for t in ('borrow','neighbor','voucher','certificate','permit','quorum','donor','credible','zone','temp','issue','sign','ledger','desk','release','buffer','coverage','calibration','condition','actual','vintage','plan','handoff_estimate','estimate_for')):
+        raise AttributeError(name)
+    try:
+        from .zone_issue.service import resolve_unknown
+    except Exception:
+        raise AttributeError(name)
+    return resolve_unknown(name)

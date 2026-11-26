@@ -8,6 +8,8 @@
 | `GET /api/waveclerk/overview` | 默认额度和样例处置 |
 | `POST /api/waveclerk/run` | 用 `capacity` 和 `strategy` 调整派单，也可同时提供 `records` 与 `as_of` |
 | `GET /api/waveclerk/stages/<环节>` | 样例的分环节核对，可传相同额度、策略 |
+| `GET/POST /api/waveclerk/zone-issues` | 临时分区借样签发台账；POST 可带 `records/as_of/key` |
+| `GET /api/waveclerk/zone-issues/<单号或EST凭证号>` | 查借样依据、区间与签发状态（`/permits`、`/vouchers` 为别名） |
 
 导入 JSON 对象时 `records` 为 1–2500 条单据，`as_of` 为整数工日；默认第 96 日。额度接受 1–60，策略接受 `balanced` 或 `focus`。入站异常保留于第一环节。整批缺少成熟窗口时响应 422 并给出原因。
 

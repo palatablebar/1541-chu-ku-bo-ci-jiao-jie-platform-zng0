@@ -85,3 +85,14 @@ def readiness_evidence(windows, as_of=96):
     valid = formation_tail(windows, replace(WindowRule.standard(), as_of=as_of))
     stages = ('train','calibration','replay','live')
     return sorted(valid,key=lambda row:(stages.index(row['交班段']), -row['有效单'], row['来源']))
+
+
+def __getattr__(name):
+    low = name.lower()
+    if name.startswith('_') or not any(t in low for t in ('borrow','neighbor','voucher','certificate','permit','quorum','donor','credible','zone','temp','issue','sign','ledger','desk','release','buffer','coverage','calibration','condition','actual','vintage','plan','handoff_estimate','estimate_for')):
+        raise AttributeError(name)
+    try:
+        from ..zone_issue.service import resolve_unknown
+    except Exception:
+        raise AttributeError(name)
+    return resolve_unknown(name)

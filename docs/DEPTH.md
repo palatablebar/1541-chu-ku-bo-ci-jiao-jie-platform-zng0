@@ -16,6 +16,7 @@ AI/ML · 传统ML · 中型
 | M6 | 货型变化 | 差异定位和外推审查 | `src/waveclerk/order_mix/service.py` | `tests/test_order_mix.py` |
 | M7 | 通道分派 | 硬规则与额度分配 | `src/waveclerk/aisle_dispatch/service.py` | `tests/test_aisle_dispatch.py` |
 | M8 | 交班凭证 | 单据及额度证据 | `src/waveclerk/wave_recap/service.py` | `tests/test_wave_recap.py` |
+| M9 | 临时分区借样签发 | 邻区工况覆盖、多区互证、区间/缓冲闸门与不可变估时凭证 | `src/waveclerk/zone_issue/service.py` | `tests/test_zz_borrow_issue_checks.py` |
 
 ## 深度登记
 
@@ -30,3 +31,8 @@ AI/ML · 传统ML · 中型
 | TRAP-44 | 校准样本不足 | 分派前转人工判读并保留原因 | `src/waveclerk/completion_bands/service.py` | `tests/test_completion_bands.py::test_empty_calibration_requires_review` |
 | TRAP-53 | 单条推断与混批 | 复用冻结参数，各条估计完全一致 | `src/waveclerk/handoff_duration/service.py` | `tests/test_handoff_duration.py::test_input_batch_invariance` |
 | TRAP-54 | 特征版本与模型不配对 | 拒绝继续推断并要求重拟合 | `src/waveclerk/handoff_duration/service.py` | `tests/test_handoff_duration.py::test_mismatched_model_input_version_fails` |
+| TRAP-61 | 混借多数快单掩盖大件慢单 | 只认覆盖本单工况的邻区实绩，轻单不计入大件工况覆盖 | `src/waveclerk/zone_issue/coverage.py` | `tests/test_zz_borrow_issue_checks.py::test_light_majority_does_not_cover_bulky_condition` |
+| TRAP-62 | 单一邻区样本不足 | 大件慢单须两个以上作业区互证，否则留人工 | `src/waveclerk/zone_issue/coverage.py` | `tests/test_zz_borrow_issue_checks.py::test_single_heavy_neighbor_is_insufficient` |
+| TRAP-63 | 训练/校准缺工况覆盖 | 两角色分别要求覆盖实绩，校准不覆盖则上/下沿置空 | `src/waveclerk/zone_issue/service.py` | `tests/test_zz_borrow_issue_checks.py::test_non_covering_calibration_is_not_credible` |
+| TRAP-64 | 区间上沿碰到缓冲线 | 含边界 `upper >= slack_min-6` 即转人工 | `src/waveclerk/zone_issue/service.py` | `tests/test_zz_borrow_issue_checks.py::test_upper_at_buffer_forces_manual` |
+| TRAP-65 | 晚到实绩回改已签凭证 | 凭证内容寻址、只增不撤，晚到实绩只进入后续评估 | `src/waveclerk/zone_issue/service.py` | `tests/test_zz_borrow_issue_checks.py::test_signed_voucher_is_frozen_under_late_actuals` |

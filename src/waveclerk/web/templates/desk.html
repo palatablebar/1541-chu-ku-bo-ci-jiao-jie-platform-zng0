@@ -44,6 +44,19 @@
         <button type="submit" id="apply" disabled>复算安排</button>
       </form>
       <dl class="kpis" id="kpis" aria-label="本班摘要"></dl>
+      <section class="panel zone-desk" id="zone-desk-panel" aria-labelledby="zone-desk-title" style="margin:12px 0;padding:14px 16px;">
+        <div class="panel-head" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
+          <h2 id="zone-desk-title">临时分区 · 借样签发完工估时</h2>
+          <div class="filters" style="display:flex;gap:6px;align-items:center;">
+            <label for="zone-lookup" class="sr-only">查波次或凭证</label>
+            <input type="search" id="zone-lookup" placeholder="输单号 / EST 凭证号" style="min-width:220px;">
+            <button type="button" id="zone-search">查询借样依据</button>
+          </div>
+        </div>
+        <p class="detail-note">等不齐本区实绩时，仅借用覆盖本单工况的邻区实绩；大件慢单需多区互证。缺可信区间或区间上沿碰到装车缓冲线即转人工，安全暂停照旧。晚到本区实绩不撤回已签凭证。</p>
+        <div id="zone-message" role="status" style="margin:6px 0;"></div>
+        <div id="zone-cards" class="table-scroll" style="display:grid;gap:10px;"></div>
+      </section>
       <div class="desk-grid">
 <section class="panel presentation" aria-labelledby="visual-title">
   <div class="panel-head"><h2 id="visual-title">{{ display.visual }}</h2><span class="measure-unit">{{ display.unit }}</span></div>
@@ -71,5 +84,96 @@
     </footer>
   </div>
 </div>
+</div>
+<script>
+(function () {
+  var cards = document.getElementById('zone-cards');
+  var message = document.getElementById('zone-message');
+  var input = document.getElementById('zone-lookup');
+  if (!cards) return;
+
+  function el(tag, text, style) {
+    var node = document.createElement(tag);
+    if (text != null) node.textContent = text;
+    if (style) node.setAttribute('style', style);
+    return node;
+  }
+
+  function basisTable(rows) {
+    var table = el('table');
+    var head = el('tr');
+    ['工况', '角色', '实绩数', '作业区', '单号'].forEach(function (h) { head.appendChild(el('th', h)); });
+    table.appendChild(head);
+    (rows || []).forEach(function (r) {
+      var tr = el('tr');
+      tr.appendChild(el('td', r['工况'] || r.condition || ''));
+      tr.appendChild(el('td', r['角色'] || r.role || ''));
+      tr.appendChild(el('td', r['覆盖实绩数'] != null ? r['覆盖实绩数'] : r.count));
+      tr.appendChild(el('td', (r['作业区'] || r.zones || []).join('、')));
+      tr.appendChild(el('td', (r['单号'] || r.keys || []).slice(0, 6).join('、')));
+      table.appendChild(tr);
+    });
+    return table;
+  }
+
+  function renderIssue(item) {
+    var card = el('article', null, 'border:1px solid #d8dee9;border-radius:10px;padding:10px 12px;background:#fff;');
+    var title = el('div', null, 'display:flex;flex-wrap:wrap;gap:10px;align-items:baseline;');
+    title.appendChild(el('strong', item.key + ' · ' + (item.zone || '')));
+    var stateColor = item.status === 'ISSUED' ? '#1a7f37' : (item.status === 'PAUSED' ? '#b42318' : '#9a6700');
+    title.appendChild(el('span', item.state || item.status, 'font-weight:700;color:' + stateColor + ';'));
+    title.appendChild(el('span', '区间 ' + (item.interval || '无可信区间') + ' 分钟'));
+    if (item.voucher_id) title.appendChild(el('code', item.voucher_id));
+    card.appendChild(title);
+    var meta = el('div', null, 'margin:6px 0;color:#445;');
+    var bits = [];
+    if (item.reason_label || item.reason) bits.push('结论：' + (item.reason_label || item.reason));
+    if (item.buffer_line != null) bits.push('装车缓冲线 ' + item.buffer_line + ' 分');
+    if (item.neighbor_zones && item.neighbor_zones.length) bits.push('借样作业区 ' + item.neighbor_zones.join('、'));
+    if (item.quorum_required != null) bits.push('多区互证要求 ' + item.quorum_required + ' 区 / 实际 ' + (item.quorum_zones || []).length + ' 区');
+    meta.textContent = bits.join('　|　');
+    card.appendChild(meta);
+    if (item.borrow_basis && item.borrow_basis.length) {
+      card.appendChild(el('div', '借样依据', 'font-weight:600;margin-top:4px;'));
+      var scroll = el('div', null, 'overflow-x:auto;');
+      scroll.appendChild(basisTable(item.borrow_basis));
+      card.appendChild(scroll);
+    }
+    return card;
+  }
+
+  function loadCollection() {
+    fetch('/api/waveclerk/zone-issues').then(function (r) { return r.json(); }).then(function (data) {
+      cards.innerHTML = '';
+      var issues = data.issues || [];
+      message.textContent = '样例临时分区波次 ' + issues.length + ' 张；已签发 ' +
+        ((data.counts || {}).issued || 0) + '，人工 ' + ((data.counts || {}).manual || 0) +
+        '，暂停 ' + ((data.counts || {}).paused || 0) + '。';
+      issues.forEach(function (i) { cards.appendChild(renderIssue(i)); });
+    }).catch(function () { message.textContent = '借样签发台读取失败'; });
+  }
+
+  function lookup() {
+    var q = (input.value || '').trim();
+    if (!q) { loadCollection(); return; }
+    message.textContent = '查询中…';
+    fetch('/api/waveclerk/zone-issues/' + encodeURIComponent(q))
+      .then(function (r) { if (!r.ok) throw new Error('notfound'); return r.json(); })
+      .then(function (data) {
+        cards.innerHTML = '';
+        var item = data.current || data;
+        if (data.borrow_basis && !item.borrow_basis) item.borrow_basis = data.borrow_basis;
+        if (data.interval && !item.interval) item.interval = data.interval;
+        message.textContent = data.signed ? ('已签发 · 凭证 ' + (data.voucher_id || '')) : '未签发或转人工';
+        cards.appendChild(renderIssue(item));
+      })
+      .catch(function () { message.textContent = '未找到该波次或凭证：' + q; });
+  }
+
+  document.getElementById('zone-search').addEventListener('click', lookup);
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') lookup(); });
+  loadCollection();
+})();
+</script>
 </body>
 </html>

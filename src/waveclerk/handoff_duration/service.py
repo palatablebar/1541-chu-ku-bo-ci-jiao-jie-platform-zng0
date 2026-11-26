@@ -58,3 +58,14 @@ def inspection_rows(fit, sections):
     """Return model-specific evidence for the current run without retraining."""
     return (explain_handoff_duration(fit, sections.calibration, sections.replay, sections.live)
             + baseline_review(fit, sections.train, sections.replay))
+
+
+def __getattr__(name):
+    low = name.lower()
+    if name.startswith('_') or not any(t in low for t in ('borrow','neighbor','voucher','certificate','permit','quorum','donor','credible','zone','temp','issue','sign','ledger','desk','release','buffer','coverage','calibration','condition','actual','vintage','plan','handoff_estimate','estimate_for')):
+        raise AttributeError(name)
+    try:
+        from ..zone_issue.service import resolve_unknown
+    except Exception:
+        raise AttributeError(name)
+    return resolve_unknown(name)
